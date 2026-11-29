@@ -23,7 +23,7 @@ test.describe('touch layout (390x844)', () => {
 
   test('Escape closes the dialog and returns focus to the panel', async ({ page }) => {
     await page.goto('/')
-    const opener = panel(page, 'Projects')
+    const opener = panel(page, 'Projects').getByRole('button', { name: 'Projects' })
     await opener.focus()
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toBeVisible()
@@ -54,7 +54,7 @@ test.describe('desktop (1280x800)', () => {
 
   test('panels stay on top of the figure while the arm points at them', async ({ page }) => {
     await page.goto('/')
-    const svg = await page.locator('svg[role="img"]').boundingBox()
+    const svg = await page.locator('svg[role="group"]').boundingBox()
     if (!svg) throw new Error('figure not found')
     await page.mouse.click(svg.x + svg.width * 0.85, svg.y + svg.height * 0.35)
     const box = await panel(page, 'Skills').boundingBox()
@@ -90,6 +90,23 @@ test.describe('desktop (1280x800)', () => {
     await panel(page, 'Contact').getByText('LinkedIn').click()
     const popup = await popupPromise
     expect(popup).toBeTruthy()
+    await expect(dialog(page)).toHaveCount(0)
+  })
+
+  test('pressing Enter on a contact link follows it instead of opening the popup', async ({ page }) => {
+    await page.goto('/')
+    const tabPromise = page.context().waitForEvent('page')
+    await panel(page, 'Contact').getByRole('link', { name: 'LinkedIn' }).focus()
+    await page.keyboard.press('Enter')
+    expect(await tabPromise).toBeTruthy()
+    await expect(dialog(page)).toHaveCount(0)
+  })
+
+  test('ctrl-clicking a contact link keeps the browser default instead of navigating in place', async ({ page }) => {
+    await page.goto('/')
+    const tabPromise = page.context().waitForEvent('page')
+    await panel(page, 'Contact').getByRole('link', { name: 'LinkedIn' }).click({ modifiers: ['Control'] })
+    expect(await tabPromise).toBeTruthy()
     await expect(dialog(page)).toHaveCount(0)
   })
 

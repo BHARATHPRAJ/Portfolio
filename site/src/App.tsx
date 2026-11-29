@@ -5,8 +5,7 @@ const ARM_ANGLE = -30
 const RIGHT_ARM_LEN = 95
 const LEFT_ARM_LEN = 113
 const MAX_STRETCH = 3
-const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const ARM_TRANSITION = prefersReducedMotion ? 'none' : 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)'
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const BODY_CENTER_X = 150
 const RIGHT_REST_DEG = 111
 const LEFT_REST_DIR = 90
@@ -42,7 +41,13 @@ const skillChip = (s: (typeof allSkills)[number]) => (
   </li>
 )
 
-let pendingContactTimer: number | null = null
+// converts a client point to figure coordinates; null when the figure is not laid out
+const toSvgPoint = (svg: SVGSVGElement | null, clientX: number, clientY: number): Point | null => {
+  if (!svg) return null
+  const r = svg.getBoundingClientRect()
+  const scale = r.width / VIEW_W
+  return { x: (clientX - r.left) / scale + VIEW_X, y: (clientY - r.top) / scale + VIEW_Y }
+}
 
 const contactLink = (href: string, label: string, icon: string, extra?: { download?: boolean; external?: boolean }, onClick?: (e: ReactMouseEvent<HTMLAnchorElement>) => void) => (
   <a
@@ -150,11 +155,25 @@ export default function App() {
   const [leftOn, setLeftOn] = useState(false)
   const [rightOn, setRightOn] = useState(false)
   const [pointer, setPointer] = useState<Point | null>(null)
+  const [reduceMotion, setReduceMotion] = useState(() => window.matchMedia(REDUCED_MOTION_QUERY).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(REDUCED_MOTION_QUERY)
+    const onChange = (e: MediaQueryListEvent) => setReduceMotion(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const ARM_TRANSITION = reduceMotion ? 'none' : 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)'
   const [openPanel, setOpenPanel] = useState<PanelId | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   // a touch tap is followed by a click that would hit the new backdrop; swallow that one click
   const swallowBackdropClickRef = useRef(false)
+  const swallowTimerRef = useRef<number | null>(null)
+  const pendingContactTimerRef = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (swallowTimerRef.current !== null) window.clearTimeout(swallowTimerRef.current)
+    if (pendingContactTimerRef.current !== null) window.clearTimeout(pendingContactTimerRef.current)
+  }, [])
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   // return focus to whatever opened the popup, and move focus into the popup when it opens
   useEffect(() => {
@@ -165,7 +184,7 @@ export default function App() {
     openerRef.current = document.activeElement as HTMLElement | null
     if (fromTouch) {
       swallowBackdropClickRef.current = true
-      window.setTimeout(() => { swallowBackdropClickRef.current = false }, 500)
+      swallowTimerRef.current = window.setTimeout(() => { swallowBackdropClickRef.current = false }, 500)
     }
     setOpenPanel(id)
   }
@@ -200,6 +219,8 @@ export default function App() {
     if (!svg) return
     const r = svg.getBoundingClientRect()
     const bodyX = r.left + ((BODY_CENTER_X - VIEW_X) * r.width) / VIEW_W
+    const p = toSvgPoint(svg, e.clientX, e.clientY)
+    if (p) setPointer(p)
     setWaving(false)
     if (e.clientX < bodyX) setLeftOn(v => !v)
     else setRightOn(v => !v)
@@ -217,19 +238,15 @@ export default function App() {
   // the pointer only matters while an arm is engaged; moves are throttled to one update per frame
   const engaged = leftOn || rightOn
   useEffect(() => {
+    if (!engaged) return
     let frame = 0
     let latest: Point | null = null
-    const track = (e: PointerEvent, throttle: boolean) => {
-      const svg = svgRef.current
-      if (!svg) return
-      const r = svg.getBoundingClientRect()
-      const scale = r.width / VIEW_W
-      const next = { x: (e.clientX - r.left) / scale + VIEW_X, y: (e.clientY - r.top) / scale + VIEW_Y }
-      if (!throttle) {
-        setPointer(next)
-        return
-      }
-      latest = next
+    const onDown = (e: PointerEvent) => {
+      const p = toSvgPoint(svgRef.current, e.clientX, e.clientY)
+      if (p) setPointer(p)
+    }
+    const onMove = (e: PointerEvent) => {
+      latest = toSvgPoint(svgRef.current, e.clientX, e.clientY)
       if (!frame) {
         frame = requestAnimationFrame(() => {
           frame = 0
@@ -237,10 +254,8 @@ export default function App() {
         })
       }
     }
-    const onDown = (e: PointerEvent) => track(e, false)
-    const onMove = (e: PointerEvent) => track(e, true)
     window.addEventListener('pointerdown', onDown)
-    if (engaged) window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointermove', onMove)
     return () => {
       window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)
@@ -257,19 +272,26 @@ export default function App() {
         return (
           <>
             <p style={body}><strong>{content.headline}</strong></p>
-            {(expanded ? content.summary : content.summary.slice(0, 1)).map(p => <p key={p.slice(0, 24)} style={aboutPara}>{p}</p>)}
+            {(expanded ? content.summary : content.summary.slice(0, 1)).map((p, i) => <p key={i} style={aboutPara}>{p}</p>)}
           </>
         )
       case 'experience':
-        return content.roles.map(r => (
-          <div key={r.company + r.role} style={{ ...body, marginBottom: 12 }}>
-            <strong>{r.role}</strong>, {r.company}
-            <div style={{ fontSize: '0.85rem' }}>{r.dates}</div>
-            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-              {r.outcomes.map(o => <li key={o}>{o}</li>)}
-            </ul>
-          </div>
-        ))
+        return (
+          <>
+            {content.roles.map(r => (
+              <div key={r.company + r.role} style={{ ...body, marginBottom: 12 }}>
+                <strong>{r.role}</strong>, {r.company}
+                <div style={{ fontSize: '0.85rem' }}>{r.dates}</div>
+                {expanded && (
+                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                    {r.outcomes.map(o => <li key={o}>{o}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
+            {!expanded && <div style={{ ...body, fontSize: '0.85rem' }}>Open the panel for the full list.</div>}
+          </>
+        )
       case 'skills':
         if (!expanded) {
           return (
@@ -288,11 +310,22 @@ export default function App() {
           </div>
         ))
       case 'projects':
+        if (!expanded) {
+          return (
+            <>
+              {content.projects.map(p => (
+                <div key={p.name} style={{ ...body, marginBottom: 8 }}><strong>{p.name}</strong></div>
+              ))}
+              <div style={{ ...body, fontSize: '0.85rem' }}>Open the panel for the full list.</div>
+            </>
+          )
+        }
         return content.projects.map(p => (
           <div key={p.name} style={{ ...body, marginBottom: 12 }}>
-            <strong>{p.name}</strong> – {p.problem}
-            <div style={{ fontSize: '0.85rem' }}>{p.role} · {p.stack}</div>
-            <a href={p.link} target="_blank" rel="noreferrer" style={{ color: 'var(--ink)' }}>View project</a>
+            <strong>{p.name}</strong>
+            <div style={{ marginTop: 4 }}>{p.problem}</div>
+            {(p.role || p.stack) && <div style={{ fontSize: '0.85rem' }}>{[p.role, p.stack].filter(Boolean).join(' · ')}</div>}
+            {p.link && <a href={p.link} target="_blank" rel="noreferrer" style={{ color: 'var(--ink)' }}>View project</a>}
           </div>
         ))
       case 'contact': {
@@ -300,7 +333,7 @@ export default function App() {
           { href: `mailto:${content.email}`, label: content.email, icon: '/contact/gmail.svg', extra: undefined },
           { href: content.linkedin, label: 'LinkedIn', icon: '/contact/linkedin.svg', extra: { external: true } },
           { href: content.github, label: 'GitHub', icon: '/contact/github.svg', extra: { external: true } },
-          { href: content.resume, label: 'Download resume', icon: '/contact/resume.svg', extra: { download: true } },
+          { href: '/resume.pdf', label: 'Download resume', icon: '/contact/resume.svg', extra: { download: true } },
         ]
         // in the card a single click follows the link after a short wait, so a double-click can cancel it and open the popup
         const go = (i: (typeof items)[number]) => {
@@ -310,10 +343,11 @@ export default function App() {
         return (
           <div style={{ ...body, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {items.map(i => contactLink(i.href, i.label, i.icon, i.extra, expanded ? undefined : e => {
+              // modified clicks and keyboard activation (detail 0) keep the browser's default behaviour
+              if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.detail === 0 || i.extra?.download) return
               e.preventDefault()
               if (e.detail > 1) return
-              if (e.detail === 0) return go(i)
-              pendingContactTimer = window.setTimeout(() => { pendingContactTimer = null; go(i) }, 250)
+              pendingContactTimerRef.current = window.setTimeout(() => { pendingContactTimerRef.current = null; go(i) }, 250)
             }))}
           </div>
         )
@@ -322,19 +356,23 @@ export default function App() {
   }
 
   // double-click a panel to open it in the popup; the popup copy uses its own heading id
+  const cancelPendingContact = () => {
+    if (pendingContactTimerRef.current !== null) { window.clearTimeout(pendingContactTimerRef.current); pendingContactTimerRef.current = null }
+  }
   const renderPanel = (id: PanelId, expanded: boolean) => {
     const headingId = expanded ? `${id}-popup-heading` : `${id}-heading`
     return (
       <section
         aria-labelledby={headingId}
-        tabIndex={expanded ? undefined : 0}
         title={expanded ? undefined : 'Tap, double-click, or press Enter to open'}
         onDoubleClick={expanded ? undefined : () => {
-          if (pendingContactTimer !== null) { clearTimeout(pendingContactTimer); pendingContactTimer = null }
+          cancelPendingContact()
           openPanelFrom(id)
         }}
-        onPointerUp={expanded ? undefined : e => { if (e.pointerType === 'touch') openPanelFrom(id, true) }}
-        onKeyDown={expanded ? undefined : e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanelFrom(id) } }}
+        onPointerUp={expanded ? undefined : e => {
+          // taps on a link fall through to the link itself; taps elsewhere on the card open the popup
+          if (e.pointerType === 'touch' && !(e.target as Element).closest('a')) openPanelFrom(id, true)
+        }}
         style={{
           ...panel,
           width: expanded ? 'min(680px, 100%)' : panel.width,
@@ -346,7 +384,18 @@ export default function App() {
           transition: 'transform 0.4s ease',
         }}
       >
-        <h2 id={headingId} style={expanded ? { ...heading, fontSize: '1.8rem' } : heading}>{panelTitles[id]}</h2>
+        <h2 id={headingId} style={expanded ? { ...heading, fontSize: '1.8rem' } : heading}>
+          {expanded ? panelTitles[id] : (
+            // the heading button is the keyboard route into a card; mouse and touch use the handlers on the card
+            <button
+              type="button"
+              onClick={e => { if (e.detail === 0) openPanelFrom(id) }}
+              style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', textAlign: 'inherit', cursor: 'pointer' }}
+            >
+              {panelTitles[id]}
+            </button>
+          )}
+        </h2>
         {panelBody(id, expanded)}
         {expanded && <button ref={closeButtonRef} type="button" onClick={() => setOpenPanel(null)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
       </section>
@@ -379,10 +428,10 @@ export default function App() {
       </div>
 
       <div className="figure-col" onClick={onFigureClick} style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
-        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%' }}>
+        <div className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%' }}>
           {greetings[hello]}
         </div>
-      <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', stroke: 'var(--ink)', fill: 'var(--ink)' }}>
+      <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="group" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', stroke: 'var(--ink)', fill: 'var(--ink)' }}>
         <defs>
           <filter id="pencil-wobble">
             <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3" />

@@ -1,3 +1,5 @@
+export type Project = { name: string; problem: string; role?: string; stack?: string; link?: string }
+
 export const content = {
   headline: 'Python Developer & Automation Engineer | Wireless, Networking & Backend Systems',
   summary: [
@@ -8,10 +10,35 @@ export const content = {
   ],
   roles: [
     {
-      company: 'Company name',
-      role: 'Your role',
-      dates: 'Start – End',
-      outcomes: ['Measurable outcome, e.g. cut API latency 40%', 'Second outcome'],
+      company: 'Volvo',
+      role: 'ESW Application Engineer',
+      dates: '2021 – Present',
+      outcomes: [
+        'Owned end-to-end reliability and performance of 22 production telematics microservices handling real-time vehicle data at scale, ensuring near-zero failure rate through monitoring, tuning, and architectural improvements.',
+        'Led production incident response and root cause analysis across distributed backend systems, drove regression prevention strategy and reduced production incidents by 40%.',
+        'Acted as release reliability owner for CI/CD pipelines, triaging nightly and release failures and ensuring production-grade deployment stability across environments.',
+        'Designed and owned event-driven telemetry pipeline for real-time vehicle data ingestion, ensuring structured, reliable delivery from ECU → cloud backend → analytics systems.',
+        'Built secure CoAP-over-BLE communication stack using mTLS and DTLS, enabling authenticated and encrypted mobile-to-vehicle interactions under constrained embedded environments.',
+        'Developed backend systems for EV features including charging workflows, OTA updates, driver authentication, and regulatory HOS compliance systems.',
+        'Designed pytest-based test automation framework covering 2,000/3,500 test cases, improving regression coverage and CI reliability across distributed services.',
+        'Reduced test execution time by 40–50% through test architecture optimization while increasing coverage and failure detectability.',
+        'Improved Wi-Fi/BLE subsystem performance through system-level profiling and optimization, reducing CPU overhead and improving boot-time behavior.',
+        'Leading LLM-based test generation initiative using agent-based workflows to automate structured test creation from requirements and CAN data.',
+        'Served as Scrum Master, driving cross-team execution across backend, embedded, QA, and mobile teams.',
+      ],
+    },
+    {
+      company: 'Volvo',
+      role: 'Software Engineering Intern',
+      dates: 'Nov 2020 – Dec 2021',
+      outcomes: [
+        'Improved backend API latency by 60% (1.0s → 0.4s) by optimizing asynchronous processing and removing pipeline bottlenecks.',
+        'Built production features and owned end-to-end validation across functional, performance, and regression testing.',
+        'Developed a Pytest-based automation framework for distributed services, improving test coverage and release reliability.',
+        'Worked with backend engineers to debug distributed system issues and identify performance bottlenecks.',
+        'Debugged ECU builds and analyzed runtime behavior to identify inefficiencies and propose optimizations.',
+        'Supported release cycles by quickly identifying and resolving nightly and pre-production regression failures.',
+      ],
     },
   ],
   skills: [
@@ -69,7 +96,7 @@ export const content = {
       items: [
         { name: 'Agile Methodology' },
         { name: 'Scrum' },
-        { name: 'Scrum Master', icon: '/skills/jira.svg' },
+        { name: 'Scrum Master' },
         { name: 'SDLC' },
       ],
     },
@@ -97,15 +124,17 @@ export const content = {
   ],
   projects: [
     {
-      name: 'Project name',
-      problem: 'One line on the problem it solves.',
-      role: 'Your role',
-      stack: 'Stack used',
-      link: 'https://github.com/your-username/project',
+      name: 'AegisAuth (Zero-Trust API Gateway)',
+      problem: 'Security-focused FastAPI gateway implementing OIDC/Keycloak integration, JWKS JWT validation, Redis-backed sliding-window rate limiting, and active defense mechanisms including browser-risk scoring and honeypot endpoints.',
+      stack: 'FastAPI, Keycloak, Redis',
     },
-  ],
+    {
+      name: 'Distributed Multi-Agent Orchestration Engine (2026)',
+      problem: 'AsyncIO-based multi-agent system using the Gemini API, with planner, researcher, analyst, and critic agents running parallel tasks and structured reasoning workflows. Includes an agent communication protocol, state management, dynamic task routing, and fault tolerance with graceful degradation.',
+      stack: 'Python, AsyncIO, Gemini API',
+    },
+  ] as Project[],
   email: 'bharathpraj06@gmail.com',
   linkedin: 'https://www.linkedin.com/in/bharath-p-470514100/',
   github: 'https://github.com/BHARATHPRAJ',
-  resume: '/resume.pdf',
 }
