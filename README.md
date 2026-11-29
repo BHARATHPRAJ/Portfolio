@@ -54,6 +54,14 @@ npm run dev       # start the dev server (http://localhost:5173)
 
 The Playwright tests use the installed Google Chrome (`channel: 'chrome'` in `playwright.config.ts`), so no browser download is needed. They start the dev server on port 5173 automatically.
 
+## Deployment
+
+The site deploys to GitHub Pages from `.github/workflows/deploy-pages.yml` on every push to `main`. The workflow builds `site/` with `GITHUB_ACTIONS=true`, which sets the Vite base to `/Portfolio/`.
+
+One-time setup: in the repository's Settings > Pages, set Source to "GitHub Actions". The site is then available at https://bharathpraj.github.io/Portfolio/.
+
+If the site URL or repository name changes, update the `base` in `site/vite.config.ts` and the `og:url` and image URLs in `site/index.html`.
+
 ## Status
 
 The layout, arm interactions, keyboard access, theme toggle, popups, skills and mobile layout are in place, and the end-to-end tests pass. Experience and projects in `src/content.ts` hold the real content.

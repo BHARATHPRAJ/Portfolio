@@ -25,13 +25,16 @@ const SKILL_PREVIEW_COUNT = 8
 const allSkills = content.skills.flatMap(g => g.items)
 const chipList = { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 6 } as const
 
+// Public paths in content.ts start with "/", so prefix the Vite base (e.g. "/Portfolio/" on GitHub Pages).
+const assetUrl = (path: string) => (path.startsWith('/') ? import.meta.env.BASE_URL + path.slice(1) : path)
+
 const iconStyle = (icon: string) => ({
   width: 14,
   height: 14,
   flex: 'none',
   background: 'var(--ink)',
-  mask: `url(${icon}) center / contain no-repeat`,
-  WebkitMask: `url(${icon}) center / contain no-repeat`,
+  mask: `url(${assetUrl(icon)}) center / contain no-repeat`,
+  WebkitMask: `url(${assetUrl(icon)}) center / contain no-repeat`,
 })
 
 const skillChip = (s: (typeof allSkills)[number]) => (
@@ -52,7 +55,7 @@ const toSvgPoint = (svg: SVGSVGElement | null, clientX: number, clientY: number)
 const contactLink = (href: string, label: string, icon: string, extra?: { download?: boolean; external?: boolean }, onClick?: (e: ReactMouseEvent<HTMLAnchorElement>) => void) => (
   <a
     key={label}
-    href={href}
+    href={assetUrl(href)}
     onClick={onClick}
     {...(extra?.external ? { target: '_blank', rel: 'noreferrer' } : {})}
     {...(extra?.download ? { download: true } : {})}
