@@ -42,9 +42,13 @@ const skillChip = (s: (typeof allSkills)[number]) => (
   </li>
 )
 
-const contactLink = (href: string, label: string, icon: string, extra?: { download?: boolean; external?: boolean }) => (
+let pendingContactTimer: number | null = null
+
+const contactLink = (href: string, label: string, icon: string, extra?: { download?: boolean; external?: boolean }, onClick?: (e: ReactMouseEvent<HTMLAnchorElement>) => void) => (
   <a
+    key={label}
     href={href}
+    onClick={onClick}
     {...(extra?.external ? { target: '_blank', rel: 'noreferrer' } : {})}
     {...(extra?.download ? { download: true } : {})}
     style={{ color: 'var(--ink)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
@@ -54,9 +58,10 @@ const contactLink = (href: string, label: string, icon: string, extra?: { downlo
   </a>
 )
 
-const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', boxSizing: 'border-box' as const }
-const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: 'var(--ink)' }
+const panel = { width: '100%', padding: 16, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', boxSizing: 'border-box' as const }
+const heading = { margin: '0 0 6px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)' }
 const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--ink)' }
+const aboutPara = { ...body, marginTop: 12 }
 
 const tilt = (deg?: number) => (deg === undefined ? 'none' : `rotate(${deg}deg)`)
 
@@ -252,7 +257,7 @@ export default function App() {
         return (
           <>
             <p style={body}><strong>{content.headline}</strong></p>
-            <p style={body}>{content.summary}</p>
+            {(expanded ? content.summary : content.summary.slice(0, 1)).map(p => <p key={p.slice(0, 24)} style={aboutPara}>{p}</p>)}
           </>
         )
       case 'experience':
@@ -290,15 +295,29 @@ export default function App() {
             <a href={p.link} target="_blank" rel="noreferrer" style={{ color: 'var(--ink)' }}>View project</a>
           </div>
         ))
-      case 'contact':
+      case 'contact': {
+        const items = [
+          { href: `mailto:${content.email}`, label: content.email, icon: '/contact/gmail.svg', extra: undefined },
+          { href: content.linkedin, label: 'LinkedIn', icon: '/contact/linkedin.svg', extra: { external: true } },
+          { href: content.github, label: 'GitHub', icon: '/contact/github.svg', extra: { external: true } },
+          { href: content.resume, label: 'Download resume', icon: '/contact/resume.svg', extra: { download: true } },
+        ]
+        // in the card a single click follows the link after a short wait, so a double-click can cancel it and open the popup
+        const go = (i: (typeof items)[number]) => {
+          if (i.extra?.external) window.open(i.href, '_blank', 'noopener,noreferrer')
+          else window.location.href = i.href
+        }
         return (
           <div style={{ ...body, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {contactLink(`mailto:${content.email}`, content.email, '/contact/gmail.svg')}
-            {contactLink(content.linkedin, 'LinkedIn', '/contact/linkedin.svg', { external: true })}
-            {contactLink(content.github, 'GitHub', '/contact/github.svg', { external: true })}
-            {contactLink(content.resume, 'Download resume', '/contact/resume.svg', { download: true })}
+            {items.map(i => contactLink(i.href, i.label, i.icon, i.extra, expanded ? undefined : e => {
+              e.preventDefault()
+              if (e.detail > 1) return
+              if (e.detail === 0) return go(i)
+              pendingContactTimer = window.setTimeout(() => { pendingContactTimer = null; go(i) }, 250)
+            }))}
           </div>
         )
+      }
     }
   }
 
@@ -310,7 +329,10 @@ export default function App() {
         aria-labelledby={headingId}
         tabIndex={expanded ? undefined : 0}
         title={expanded ? undefined : 'Tap, double-click, or press Enter to open'}
-        onDoubleClick={() => openPanelFrom(id)}
+        onDoubleClick={expanded ? undefined : () => {
+          if (pendingContactTimer !== null) { clearTimeout(pendingContactTimer); pendingContactTimer = null }
+          openPanelFrom(id)
+        }}
         onPointerUp={expanded ? undefined : e => { if (e.pointerType === 'touch') openPanelFrom(id, true) }}
         onKeyDown={expanded ? undefined : e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanelFrom(id) } }}
         style={{
@@ -333,7 +355,7 @@ export default function App() {
 
   return (
     <>
-    <main inert={openPanel !== null} style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
+    <main inert={openPanel !== null} style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'center', gap: 24, padding: '104px 16px 16px', boxSizing: 'border-box', background: 'var(--bg)' }}>
       <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: 'var(--ink)' }}>
         {nameLetters.map((ch, i) => {
           const o = shuffle?.offsets[i]
@@ -351,10 +373,9 @@ export default function App() {
       </div>
 
       {/* popup is outside <main> so the page behind it can be made inert */}
-      <div className="side-col" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div className="side-col" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {renderPanel('about', false)}
         {renderPanel('contact', false)}
-        {renderPanel('projects', false)}
       </div>
 
       <div className="figure-col" onClick={onFigureClick} style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
@@ -465,12 +486,13 @@ export default function App() {
       </svg>
       </div>
 
-      <aside className="side-col" style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', transition: 'all 0.4s ease' }}>
+      <aside className="side-col" style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 16, alignSelf: 'flex-start', transition: 'all 0.4s ease' }}>
         {renderPanel('experience', false)}
         {renderPanel('skills', false)}
+        {renderPanel('projects', false)}
       </aside>
 
-      <footer style={{ width: '100%', textAlign: 'center', color: 'var(--muted)', fontSize: '0.9rem', padding: '8px 0 0' }}>
+      <footer className="site-footer" style={{ width: '100%', textAlign: 'center', color: 'var(--muted)', fontSize: '0.9rem', padding: '8px 0 0' }}>
         Tap or double-click a panel to open it. Tab and Enter also work. Press Escape to close.
         <br />
         Owned by Bharath P.

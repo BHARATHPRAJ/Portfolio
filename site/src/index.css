@@ -56,7 +56,18 @@ a:focus-visible {
 }
 
 .side-col {
-  width: min(260px, 100%);
+  width: min(300px, 100%);
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 601px) {
+  .site-footer {
+    position: absolute;
+    bottom: 12px;
+    left: 0;
+    right: 0;
+  }
 }
 
 .right-arm:hover .arm-stretch {

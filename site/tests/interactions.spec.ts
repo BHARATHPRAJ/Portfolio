@@ -52,6 +52,54 @@ test.describe('desktop (1280x800)', () => {
     await expect(dialog(page)).toBeVisible()
   })
 
+  test('panels stay on top of the figure while the arm points at them', async ({ page }) => {
+    await page.goto('/')
+    const svg = await page.locator('svg[role="img"]').boundingBox()
+    if (!svg) throw new Error('figure not found')
+    await page.mouse.click(svg.x + svg.width * 0.85, svg.y + svg.height * 0.35)
+    const box = await panel(page, 'Skills').boundingBox()
+    if (!box) throw new Error('Skills panel not found')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 })
+    await page.waitForTimeout(500)
+    const coveredByFigure = await page.evaluate(() => {
+      const sec = document.querySelector('section[aria-labelledby="skills-heading"]') as HTMLElement
+      const r = sec.getBoundingClientRect()
+      let count = 0
+      for (let fx = 0.05; fx < 1; fx += 0.05) for (let fy = 0.05; fy < 1; fy += 0.05) {
+        const el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy) as Element | null
+        if (el?.closest('svg')) count++
+      }
+      return count
+    })
+    expect(coveredByFigure).toBe(0)
+  })
+
+  test('double-clicking a contact link in the card opens the popup without following the link', async ({ page }) => {
+    await page.goto('/')
+    let opened = false
+    page.on('popup', () => { opened = true })
+    await panel(page, 'Contact').getByText('LinkedIn').dblclick()
+    await expect(dialog(page)).toBeVisible()
+    await page.waitForTimeout(400)
+    expect(opened).toBe(false)
+  })
+
+  test('single-clicking a contact link in the card still follows it', async ({ page }) => {
+    await page.goto('/')
+    const popupPromise = page.waitForEvent('popup')
+    await panel(page, 'Contact').getByText('LinkedIn').click()
+    const popup = await popupPromise
+    expect(popup).toBeTruthy()
+    await expect(dialog(page)).toHaveCount(0)
+  })
+
+  test('the About card shows a short preview and the popup shows the full bio', async ({ page }) => {
+    await page.goto('/')
+    await expect(panel(page, 'About')).not.toContainText('Tottenham')
+    await panel(page, 'About').dblclick()
+    await expect(dialog(page)).toContainText('Tottenham')
+  })
+
   test('clicking the backdrop closes the dialog', async ({ page }) => {
     await page.goto('/')
     await panel(page, 'Contact').dblclick()

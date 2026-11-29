@@ -1,6 +1,11 @@
 export const content = {
-  headline: 'Your headline, e.g. Systems & Backend Software Engineer',
-  summary: 'Two or three lines about what you build and the problems you enjoy solving.',
+  headline: 'Python Developer & Automation Engineer | Wireless, Networking & Backend Systems',
+  summary: [
+    'I’m a Python Software Engineer who builds backend and wireless applications, stress-tests them to uncover edge cases and ensures bugs never reach production.',
+    'Currently, I work at Volvo as an ESW Application Engineer, wearing a dual hat as both a Software Developer and Functional Tester, alongside serving as the team’s Scrum Master. My day-to-day sits primarily in the application layer and wireless domain: architecting scalable pytest automation frameworks, validating regression suites, and diving deep across all system layers for rapid root-cause debugging.',
+    'Outside of work, I’m a curious builder who enjoys exploring new domains through side projects, from full-stack web apps to security and networking tools. To keep my problem-solving sharp, I regularly grind LeetCode and Codeforces completely without AI, taking the slower, fundamentals-first route to build real algorithmic intuition.',
+    'When I step away from the terminal, you’ll find me watching anime, catching up on movies and series, reading, or talking sports, especially if it’s about Tottenham Hotspur or Royal Challengers Bengaluru (RCB). Yes, I know a thing or two about loyalty and high-stakes drama.',
+  ],
   roles: [
     {
       company: 'Company name',
@@ -16,7 +21,6 @@ export const content = {
         { name: 'Python', icon: '/skills/python.svg' },
         { name: 'C++', icon: '/skills/cplusplus.svg' },
         { name: 'Bash' },
-        { name: 'SQL' },
         { name: 'Object-Oriented Programming (OOP)' },
       ],
     },
