@@ -13,15 +13,15 @@ const VIEW_Y = -60
 const VIEW_W = 350
 const VIEW_H = 360
 
-const pencil = { fill: 'none', stroke: '#3a3a3a', strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+const pencil = { fill: 'none', strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid #3a3a3a', borderRadius: 8, background: '#fffdf6', filter: 'url(#pencil-wobble)', boxSizing: 'border-box' as const }
-const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: '#3a3a3a' }
-const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: '#3a3a3a' }
+const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', filter: 'url(#pencil-wobble)', boxSizing: 'border-box' as const }
+const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: 'var(--ink)' }
+const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--ink)' }
 
 const tilt = (deg?: number) => (deg === undefined ? 'none' : `rotate(${deg}deg)`)
 
-const buttonStyle = { padding: '6px 14px', fontFamily: 'Arial, sans-serif', fontSize: '0.9rem', color: '#3a3a3a', background: '#fffdf6', border: '2px solid #3a3a3a', borderRadius: 6, cursor: 'pointer' }
+const buttonStyle = { padding: '6px 14px', fontFamily: 'Arial, sans-serif', fontSize: '0.9rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: 6, cursor: 'pointer' }
 
 const NON_ENGAGE_TARGETS = 'button, .arm-hand, .about-overlay'
 
@@ -94,9 +94,25 @@ export default function App() {
   const [pointer, setPointer] = useState<Point | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
   const svgRef = useRef<SVGSVGElement>(null)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = window.localStorage.getItem('theme')
+    if (saved === 'light' || saved === 'dark') return saved
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
 
   useEffect(() => {
-    const id = window.setInterval(() => setHello(i => (i + 1) % greetings.length), 1800)
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem('theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHello(i => {
+        let next = i
+        while (next === i) next = Math.floor(Math.random() * greetings.length)
+        return next
+      })
+    }, 10000)
     return () => window.clearInterval(id)
   }, [])
 
@@ -151,8 +167,8 @@ export default function App() {
   )
 
   return (
-    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: '#f7f4ec' }}>
-      <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: '#3a3a3a', filter: 'url(#pencil-wobble)' }}>
+    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
+      <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: 'var(--ink)', filter: 'url(#pencil-wobble)' }}>
         {nameLetters.map((ch, i) => {
           const o = shuffle?.offsets[i]
           return (
@@ -165,10 +181,11 @@ export default function App() {
       <div className="site-toggles">
         <button type="button" aria-pressed={shuffle !== null} onClick={() => setShuffle(shuffleLayout())} style={buttonStyle}>Shuffle</button>
         <button type="button" aria-pressed={shuffle === null} onClick={() => setShuffle(null)} style={buttonStyle}>Restore</button>
+        <button type="button" onClick={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))} style={buttonStyle}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </div>
 
       {aboutOpen ? (
-        <div className="about-overlay" role="dialog" aria-modal="true" aria-labelledby="about-heading" style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(247, 244, 236, 0.9)' }}>
+        <div className="about-overlay" role="dialog" aria-modal="true" aria-labelledby="about-heading" style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--overlay)' }}>
           {aboutSection(true)}
         </div>
       ) : (
@@ -176,22 +193,22 @@ export default function App() {
       )}
 
       <div style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
-        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: '#3a3a3a', background: '#fffdf6', border: '2px solid #3a3a3a', borderRadius: '50% / 60%', filter: 'url(#pencil-wobble)' }}>
+        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%', filter: 'url(#pencil-wobble)' }}>
           {greetings[hello]}
         </div>
-      <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
+      <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', stroke: 'var(--ink)', fill: 'var(--ink)' }}>
         <defs>
           <filter id="pencil-wobble">
             <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3" />
             <feDisplacementMap in="SourceGraphic" scale="3" />
           </filter>
           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#8a8a8a" strokeWidth="1" />
+            <line x1="0" y1="0" x2="0" y2="6" style={{ stroke: 'var(--muted)' }} strokeWidth="1" />
           </pattern>
         </defs>
 
         <g filter="url(#pencil-wobble)">
-          <ellipse cx="150" cy="300" rx="90" ry="8" fill="#8a8a8a" opacity="0.2" stroke="none" />
+          <ellipse cx="150" cy="300" rx="90" ry="8" style={{ fill: 'var(--muted)' }} opacity="0.2" stroke="none" />
 
           {/* arms */}
           {/* left arm: waves on load, swings toward the mouse while engaged */}
@@ -264,17 +281,17 @@ export default function App() {
           <ellipse cx="198" cy="100" rx="9" ry="14" {...pencil} />
 
           {/* head from behind */}
-          <ellipse cx="150" cy="92" rx="46" ry="50" fill="url(#hatch)" stroke="#3a3a3a" strokeWidth="2.5" />
+          <ellipse cx="150" cy="92" rx="46" ry="50" fill="url(#hatch)" strokeWidth="2.5" />
 
           {/* tufted hairline along the crown */}
           <path d="M106 96 Q100 62 124 52 L118 38 Q136 44 142 36 L146 24 Q158 36 160 42 L170 30 Q172 46 186 48 L182 60 Q204 70 194 96" {...pencil} />
 
 
           {/* shirt */}
-          <path d="M96 160 Q150 140 204 160 L200 305 H100 Z" fill="none" stroke="#3a3a3a" strokeWidth="2.5" />
+          <path d="M96 160 Q150 140 204 160 L200 305 H100 Z" fill="none" strokeWidth="2.5" />
           <path d="M128 146 Q150 160 172 146" {...pencil} />
-          <path d="M110 180 L190 180 M108 200 L192 200 M106 280 L194 280" stroke="#8a8a8a" strokeWidth="1" fill="none" />
-          <text x="150" y="225" textAnchor="middle" fontSize="44" fontWeight="700" fill="#3a3a3a" fontFamily="'Segoe Print', 'Comic Sans MS', cursive">11</text>
+          <path d="M110 180 L190 180 M108 200 L192 200 M106 280 L194 280" style={{ stroke: 'var(--muted)' }} strokeWidth="1" fill="none" />
+          <text x="150" y="225" textAnchor="middle" fontSize="44" fontWeight="700" fontFamily="'Segoe Print', 'Comic Sans MS', cursive">11</text>
         </g>
       </svg>
       </div>

@@ -1,3 +1,27 @@
+:root {
+  --bg: #f7f4ec;
+  --paper: #fffdf6;
+  --ink: #3a3a3a;
+  --muted: #8a8a8a;
+  --overlay: rgba(247, 244, 236, 0.9);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #1c1b19;
+  --paper: #2a2927;
+  --ink: #e8e4da;
+  --muted: #8c877d;
+  --overlay: rgba(28, 27, 25, 0.9);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
 .right-arm {
   pointer-events: all;
 }
