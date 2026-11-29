@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { content } from './content'
 
 const ARM_ANGLE = -30
 const RIGHT_ARM_LEN = 95
@@ -15,6 +16,43 @@ const VIEW_H = 360
 
 const pencil = { fill: 'none', strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
+type PanelId = 'about' | 'experience' | 'skills' | 'projects' | 'contact'
+
+const panelTitles: Record<PanelId, string> = { about: 'About', experience: 'Experience', skills: 'Skills', projects: 'Projects', contact: 'Contact' }
+const tiltIndex: Record<PanelId, number> = { about: 0, experience: 1, skills: 2, projects: 1, contact: 2 }
+
+const SKILL_PREVIEW_COUNT = 8
+const allSkills = content.skills.flatMap(g => g.items)
+const chipList = { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 6 } as const
+
+const iconStyle = (icon: string) => ({
+  width: 14,
+  height: 14,
+  flex: 'none',
+  background: 'var(--ink)',
+  mask: `url(${icon}) center / contain no-repeat`,
+  WebkitMask: `url(${icon}) center / contain no-repeat`,
+})
+
+const skillChip = (s: (typeof allSkills)[number]) => (
+  <li key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px', border: '1px solid var(--muted)', borderRadius: 999, fontSize: '0.8rem' }}>
+    {s.icon && <span role="img" aria-label={s.name} style={iconStyle(s.icon)} />}
+    {s.name}
+  </li>
+)
+
+const contactLink = (href: string, label: string, icon: string, extra?: { download?: boolean; external?: boolean }) => (
+  <a
+    href={href}
+    {...(extra?.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+    {...(extra?.download ? { download: true } : {})}
+    style={{ color: 'var(--ink)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+  >
+    <span aria-hidden="true" style={iconStyle(icon)} />
+    {label}
+  </a>
+)
+
 const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', filter: 'url(#pencil-wobble)', boxSizing: 'border-box' as const }
 const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: 'var(--ink)' }
 const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--ink)' }
@@ -23,7 +61,7 @@ const tilt = (deg?: number) => (deg === undefined ? 'none' : `rotate(${deg}deg)`
 
 const buttonStyle = { padding: '6px 14px', fontFamily: 'Arial, sans-serif', fontSize: '0.9rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: 6, cursor: 'pointer' }
 
-const NON_ENGAGE_TARGETS = 'button, .arm-hand, .about-overlay'
+const NON_ENGAGE_TARGETS = 'button, .arm-hand, .panel-overlay'
 
 const nameLetters = ['B', 'h', 'a', 'r', 'a', 't', 'h', ' ', 'P', '.']
 
@@ -92,7 +130,7 @@ export default function App() {
   const [leftOn, setLeftOn] = useState(false)
   const [rightOn, setRightOn] = useState(false)
   const [pointer, setPointer] = useState<Point | null>(null)
-  const [aboutOpen, setAboutOpen] = useState(false)
+  const [openPanel, setOpenPanel] = useState<PanelId | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = window.localStorage.getItem('theme')
@@ -119,6 +157,8 @@ export default function App() {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if ((e.target as Element).closest(NON_ENGAGE_TARGETS)) return
+      // the second click of a double-click opens a panel and should not move the arms
+      if (e.detail > 1) return
       const svg = svgRef.current
       if (!svg) return
       const r = svg.getBoundingClientRect()
@@ -132,13 +172,13 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!aboutOpen) return
+    if (!openPanel) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAboutOpen(false)
+      if (e.key === 'Escape') setOpenPanel(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [aboutOpen])
+  }, [openPanel])
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -155,19 +195,89 @@ export default function App() {
   const leftPose = leftOn && pointer ? aimAt(pointer, { x: 100, y: 168 }, LEFT_REST_DIR, LEFT_ARM_LEN) : LEFT_REST
   const rightPose = rightOn && pointer ? aimAt(pointer, { x: 200, y: 168 }, ARM_ANGLE, RIGHT_ARM_LEN) : RIGHT_REST
 
-  const aboutSection = (expanded: boolean) => (
-    <section
-      aria-labelledby="about-heading"
-      style={{ ...panel, width: expanded ? 'min(520px, 100%)' : panel.width, alignSelf: 'center', transform: expanded ? 'none' : tilt(shuffle?.tilts[0]), transition: 'transform 0.4s ease' }}
-    >
-      <h2 id="about-heading" style={heading}>About</h2>
-      <p style={body}>Systems &amp; Backend Software Engineer. Add your summary here.</p>
-      {expanded && <button type="button" onClick={() => setAboutOpen(false)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
-    </section>
-  )
+  const panelBody = (id: PanelId, expanded: boolean) => {
+    switch (id) {
+      case 'about':
+        return (
+          <>
+            <p style={body}><strong>{content.headline}</strong></p>
+            <p style={body}>{content.summary}</p>
+          </>
+        )
+      case 'experience':
+        return content.roles.map(r => (
+          <div key={r.company + r.role} style={{ ...body, marginBottom: 12 }}>
+            <strong>{r.role}</strong>, {r.company}
+            <div style={{ fontSize: '0.85rem' }}>{r.dates}</div>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {r.outcomes.map(o => <li key={o}>{o}</li>)}
+            </ul>
+          </div>
+        ))
+      case 'skills':
+        if (!expanded) {
+          return (
+            <>
+              <ul style={chipList}>{allSkills.slice(0, SKILL_PREVIEW_COUNT).map(skillChip)}</ul>
+              <p style={{ ...body, fontSize: '0.8rem', margin: '8px 0 0' }}>
+                {allSkills.length} skills. Double-click for the full list.
+              </p>
+            </>
+          )
+        }
+        return content.skills.map(group => (
+          <div key={group.category} style={{ ...body, marginBottom: 10 }}>
+            <strong style={{ fontSize: '0.85rem' }}>{group.category}</strong>
+            <ul style={{ ...chipList, margin: '4px 0 0' }}>{group.items.map(skillChip)}</ul>
+          </div>
+        ))
+      case 'projects':
+        return content.projects.map(p => (
+          <div key={p.name} style={{ ...body, marginBottom: 12 }}>
+            <strong>{p.name}</strong> – {p.problem}
+            <div style={{ fontSize: '0.85rem' }}>{p.role} · {p.stack}</div>
+            <a href={p.link} target="_blank" rel="noreferrer" style={{ color: 'var(--ink)' }}>View project</a>
+          </div>
+        ))
+      case 'contact':
+        return (
+          <div style={{ ...body, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {contactLink(`mailto:${content.email}`, content.email, '/contact/gmail.svg')}
+            {contactLink(content.linkedin, 'LinkedIn', '/contact/linkedin.svg', { external: true })}
+            {contactLink(content.github, 'GitHub', '/contact/github.svg', { external: true })}
+            {contactLink(content.resume, 'Download resume', '/contact/resume.svg', { download: true })}
+          </div>
+        )
+    }
+  }
+
+  // double-click a panel to open it in the popup; the popup copy uses its own heading id
+  const renderPanel = (id: PanelId, expanded: boolean) => {
+    const headingId = expanded ? `${id}-popup-heading` : `${id}-heading`
+    return (
+      <section
+        aria-labelledby={headingId}
+        onDoubleClick={() => setOpenPanel(id)}
+        style={{
+          ...panel,
+          width: expanded ? 'min(680px, 100%)' : panel.width,
+          padding: expanded ? 32 : panel.padding,
+          maxHeight: expanded ? 'calc(100vh - 32px)' : undefined,
+          overflowY: expanded ? 'auto' : undefined,
+          cursor: expanded ? undefined : 'pointer',
+          transform: expanded ? 'none' : tilt(shuffle?.tilts[tiltIndex[id]]),
+          transition: 'transform 0.4s ease',
+        }}
+      >
+        <h2 id={headingId} style={expanded ? { ...heading, fontSize: '1.8rem' } : heading}>{panelTitles[id]}</h2>
+        {panelBody(id, expanded)}
+        {expanded && <button type="button" onClick={() => setOpenPanel(null)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
+      </section>
+    )
+  }
 
   return (
-    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
+    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
       <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: 'var(--ink)', filter: 'url(#pencil-wobble)' }}>
         {nameLetters.map((ch, i) => {
           const o = shuffle?.offsets[i]
@@ -184,13 +294,23 @@ export default function App() {
         <button type="button" onClick={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))} style={buttonStyle}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </div>
 
-      {aboutOpen ? (
-        <div className="about-overlay" role="dialog" aria-modal="true" aria-labelledby="about-heading" style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--overlay)' }}>
-          {aboutSection(true)}
+      {openPanel && (
+        <div
+          className="panel-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${openPanel}-popup-heading`}
+          onClick={e => { if (e.target === e.currentTarget) setOpenPanel(null) }}
+          style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--overlay)' }}
+        >
+          {renderPanel(openPanel, true)}
         </div>
-      ) : (
-        aboutSection(false)
       )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, width: panel.width }}>
+        {renderPanel('about', false)}
+        {renderPanel('contact', false)}
+        {renderPanel('projects', false)}
+      </div>
 
       <div style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
         <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%', filter: 'url(#pencil-wobble)' }}>
@@ -266,7 +386,7 @@ export default function App() {
                 transform: rightOn ? `translate(${(rightPose.stretch - 1) * 82}px, ${(rightPose.stretch - 1) * -48}px)` : undefined,
                 transition: ARM_TRANSITION,
               }}
-              onClick={() => setAboutOpen(true)}
+              onClick={() => setOpenPanel('about')}
             >
               <circle cx="282" cy="120" r="14" {...pencil} />
             </g>
@@ -296,15 +416,9 @@ export default function App() {
       </svg>
       </div>
 
-      <aside style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', transition: 'all 0.4s ease' }}>
-        <section aria-labelledby="experience-heading" style={{ ...panel, transform: tilt(shuffle?.tilts[1]), transition: 'transform 0.4s ease' }}>
-          <h2 id="experience-heading" style={heading}>Experience</h2>
-          <p style={body}>Add your roles here.</p>
-        </section>
-        <section aria-labelledby="contact-heading" style={{ ...panel, transform: tilt(shuffle?.tilts[2]), transition: 'transform 0.4s ease' }}>
-          <h2 id="contact-heading" style={heading}>Contact</h2>
-          <p style={body}>Add your email and links here.</p>
-        </section>
+      <aside style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', width: panel.width, transition: 'all 0.4s ease' }}>
+        {renderPanel('experience', false)}
+        {renderPanel('skills', false)}
       </aside>
     </main>
   )
