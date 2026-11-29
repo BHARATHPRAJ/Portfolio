@@ -1,0 +1,294 @@
+import { useEffect, useRef, useState } from 'react'
+
+const ARM_ANGLE = -30
+const RIGHT_ARM_LEN = 95
+const LEFT_ARM_LEN = 113
+const MAX_STRETCH = 3
+const ARM_TRANSITION = 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)'
+const BODY_CENTER_X = 150
+const RIGHT_REST_DEG = 111
+const LEFT_REST_DIR = 90
+const VIEW_X = -30
+const VIEW_Y = -60
+const VIEW_W = 350
+const VIEW_H = 360
+
+const pencil = { fill: 'none', stroke: '#3a3a3a', strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+
+const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid #3a3a3a', borderRadius: 8, background: '#fffdf6', filter: 'url(#pencil-wobble)', boxSizing: 'border-box' as const }
+const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: '#3a3a3a' }
+const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: '#3a3a3a' }
+
+const tilt = (deg?: number) => (deg === undefined ? 'none' : `rotate(${deg}deg)`)
+
+const buttonStyle = { padding: '6px 14px', fontFamily: 'Arial, sans-serif', fontSize: '0.9rem', color: '#3a3a3a', background: '#fffdf6', border: '2px solid #3a3a3a', borderRadius: 6, cursor: 'pointer' }
+
+const NON_ENGAGE_TARGETS = 'button, .arm-hand, .about-overlay'
+
+const nameLetters = ['B', 'h', 'a', 'r', 'a', 't', 'h', ' ', 'P', '.']
+
+type Shuffle = {
+  rowReverse: boolean
+  asideReverse: boolean
+  tilts: number[]
+  offsets: { x: number; y: number; r: number }[]
+}
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min)
+
+const shuffleLayout = (): Shuffle => ({
+  rowReverse: Math.random() < 0.5,
+  asideReverse: Math.random() < 0.5,
+  tilts: [rand(-4, 4), rand(-4, 4), rand(-4, 4)],
+  offsets: nameLetters.map(() => ({ x: rand(-8, 8), y: rand(-8, 8), r: rand(-12, 12) })),
+})
+
+const greetings = [
+  'Hello',
+  'नमस्ते',
+  'নমস্কার',
+  'నమస్కారం',
+  'नमस्कार',
+  'வணக்கம்',
+  'નમસ્તે',
+  'ನಮಸ್ಕಾರ',
+  'നമസ്കാരം',
+  'ਸਤ ਸ੍ਰੀ ਅਕਾਲ',
+  'ନମସ୍କାର',
+  'Hola',
+  'Bonjour',
+  'Hallo',
+  'Ciao',
+  'Olá',
+  'こんにちは',
+  '你好',
+  '안녕하세요',
+  'مرحبا',
+  'Привет',
+  'Habari',
+]
+
+type Pose = { deg: number; stretch: number }
+type Point = { x: number; y: number }
+
+const normDeg = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
+
+const aimAt = (target: Point, shoulder: Point, restDeg: number, armLen: number): Pose => {
+  const dx = target.x - shoulder.x
+  const dy = target.y - shoulder.y
+  return {
+    deg: normDeg((Math.atan2(dy, dx) * 180) / Math.PI - restDeg),
+    stretch: Math.min(MAX_STRETCH, Math.max(1, Math.hypot(dx, dy) / armLen)),
+  }
+}
+
+const RIGHT_REST: Pose = { deg: RIGHT_REST_DEG, stretch: 1 }
+const LEFT_REST: Pose = { deg: 0, stretch: 1 }
+
+export default function App() {
+  const [shuffle, setShuffle] = useState<Shuffle | null>(null)
+  const [hello, setHello] = useState(0)
+  const [waving, setWaving] = useState(true)
+  const [leftOn, setLeftOn] = useState(false)
+  const [rightOn, setRightOn] = useState(false)
+  const [pointer, setPointer] = useState<Point | null>(null)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const svgRef = useRef<SVGSVGElement>(null)
+
+  useEffect(() => {
+    const id = window.setInterval(() => setHello(i => (i + 1) % greetings.length), 1800)
+    return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest(NON_ENGAGE_TARGETS)) return
+      const svg = svgRef.current
+      if (!svg) return
+      const r = svg.getBoundingClientRect()
+      const bodyX = r.left + ((BODY_CENTER_X - VIEW_X) * r.width) / VIEW_W
+      setWaving(false)
+      if (e.clientX < bodyX) setLeftOn(v => !v)
+      else setRightOn(v => !v)
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [])
+
+  useEffect(() => {
+    if (!aboutOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAboutOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [aboutOpen])
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const svg = svgRef.current
+      if (!svg) return
+      const r = svg.getBoundingClientRect()
+      const scale = r.width / VIEW_W
+      setPointer({ x: (e.clientX - r.left) / scale + VIEW_X, y: (e.clientY - r.top) / scale + VIEW_Y })
+    }
+    window.addEventListener('mousemove', onMove)
+    return () => window.removeEventListener('mousemove', onMove)
+  }, [])
+
+  const leftPose = leftOn && pointer ? aimAt(pointer, { x: 100, y: 168 }, LEFT_REST_DIR, LEFT_ARM_LEN) : LEFT_REST
+  const rightPose = rightOn && pointer ? aimAt(pointer, { x: 200, y: 168 }, ARM_ANGLE, RIGHT_ARM_LEN) : RIGHT_REST
+
+  const aboutSection = (expanded: boolean) => (
+    <section
+      aria-labelledby="about-heading"
+      style={{ ...panel, width: expanded ? 'min(520px, 100%)' : panel.width, alignSelf: 'center', transform: expanded ? 'none' : tilt(shuffle?.tilts[0]), transition: 'transform 0.4s ease' }}
+    >
+      <h2 id="about-heading" style={heading}>About</h2>
+      <p style={body}>Systems &amp; Backend Software Engineer. Add your summary here.</p>
+      {expanded && <button type="button" onClick={() => setAboutOpen(false)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
+    </section>
+  )
+
+  return (
+    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: '#f7f4ec' }}>
+      <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: '#3a3a3a', filter: 'url(#pencil-wobble)' }}>
+        {nameLetters.map((ch, i) => {
+          const o = shuffle?.offsets[i]
+          return (
+            <span key={i} aria-hidden="true" style={{ display: 'inline-block', transform: o ? `translate(${o.x}px, ${o.y}px) rotate(${o.r}deg)` : 'none', transition: 'transform 0.4s ease' }}>
+              {ch === ' ' ? '\u00a0' : ch}
+            </span>
+          )
+        })}
+      </header>
+      <div className="site-toggles">
+        <button type="button" aria-pressed={shuffle !== null} onClick={() => setShuffle(shuffleLayout())} style={buttonStyle}>Shuffle</button>
+        <button type="button" aria-pressed={shuffle === null} onClick={() => setShuffle(null)} style={buttonStyle}>Restore</button>
+      </div>
+
+      {aboutOpen ? (
+        <div className="about-overlay" role="dialog" aria-modal="true" aria-labelledby="about-heading" style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(247, 244, 236, 0.9)' }}>
+          {aboutSection(true)}
+        </div>
+      ) : (
+        aboutSection(false)
+      )}
+
+      <div style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
+        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: '#3a3a3a', background: '#fffdf6', border: '2px solid #3a3a3a', borderRadius: '50% / 60%', filter: 'url(#pencil-wobble)' }}>
+          {greetings[hello]}
+        </div>
+      <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
+        <defs>
+          <filter id="pencil-wobble">
+            <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3" />
+            <feDisplacementMap in="SourceGraphic" scale="3" />
+          </filter>
+          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#8a8a8a" strokeWidth="1" />
+          </pattern>
+        </defs>
+
+        <g filter="url(#pencil-wobble)">
+          <ellipse cx="150" cy="300" rx="90" ry="8" fill="#8a8a8a" opacity="0.2" stroke="none" />
+
+          {/* arms */}
+          {/* left arm: waves on load, swings toward the mouse while engaged */}
+          <g
+            className={waving ? 'reach-arm-left' : undefined}
+            style={{
+              transformBox: 'view-box',
+              transformOrigin: '100px 168px',
+              transform: leftOn ? `rotate(${leftPose.deg}deg)` : undefined,
+              transition: ARM_TRANSITION,
+            }}
+          >
+            <g
+              style={{
+                transformBox: 'view-box',
+                transformOrigin: '100px 168px',
+                transform: leftOn && leftPose.stretch > 1 ? `scale(1, ${leftPose.stretch})` : undefined,
+                transition: ARM_TRANSITION,
+              }}
+            >
+              <path d="M100 170 Q78 220 82 262 L98 264 Q98 220 112 185" {...pencil} />
+            </g>
+            <g
+              style={{
+                transform: leftOn && leftPose.stretch > 1 ? `translate(0px, ${(leftPose.stretch - 1) * 111}px)` : undefined,
+                transition: ARM_TRANSITION,
+              }}
+            >
+              <circle cx="92" cy="278" r="14" {...pencil} />
+            </g>
+          </g>
+
+          {/* right arm stretched out, fist raised; waves once on load, follows the mouse while engaged, and clicking toggles engage */}
+          <g
+            className={waving ? 'right-arm reach-arm' : 'right-arm'}
+            style={{
+              transformBox: 'view-box',
+              transformOrigin: '200px 168px',
+              transform: `rotate(${rightPose.deg}deg)`,
+              transition: ARM_TRANSITION,
+            }}
+          >
+            <g
+              className="arm-stretch"
+              style={{
+                transform: rightOn ? `rotate(${ARM_ANGLE}deg) scale(${rightPose.stretch}, 1) rotate(${-ARM_ANGLE}deg)` : undefined,
+                transition: ARM_TRANSITION,
+              }}
+            >
+              <path d="M200 168 Q240 150 262 124 L272 136 Q250 166 212 186" {...pencil} />
+            </g>
+            <g
+              className="arm-hand"
+              style={{
+                transform: rightOn ? `translate(${(rightPose.stretch - 1) * 82}px, ${(rightPose.stretch - 1) * -48}px)` : undefined,
+                transition: ARM_TRANSITION,
+              }}
+              onClick={() => setAboutOpen(true)}
+            >
+              <circle cx="282" cy="120" r="14" {...pencil} />
+            </g>
+          </g>
+
+
+          {/* neck */}
+          <path d="M132 136 Q133 150 128 162 M168 136 Q167 150 172 162" {...pencil} />
+
+          {/* ears, behind the head */}
+          <ellipse cx="102" cy="100" rx="9" ry="14" {...pencil} />
+          <ellipse cx="198" cy="100" rx="9" ry="14" {...pencil} />
+
+          {/* head from behind */}
+          <ellipse cx="150" cy="92" rx="46" ry="50" fill="url(#hatch)" stroke="#3a3a3a" strokeWidth="2.5" />
+
+          {/* tufted hairline along the crown */}
+          <path d="M106 96 Q100 62 124 52 L118 38 Q136 44 142 36 L146 24 Q158 36 160 42 L170 30 Q172 46 186 48 L182 60 Q204 70 194 96" {...pencil} />
+
+
+          {/* shirt */}
+          <path d="M96 160 Q150 140 204 160 L200 305 H100 Z" fill="none" stroke="#3a3a3a" strokeWidth="2.5" />
+          <path d="M128 146 Q150 160 172 146" {...pencil} />
+          <path d="M110 180 L190 180 M108 200 L192 200 M106 280 L194 280" stroke="#8a8a8a" strokeWidth="1" fill="none" />
+          <text x="150" y="225" textAnchor="middle" fontSize="44" fontWeight="700" fill="#3a3a3a" fontFamily="'Segoe Print', 'Comic Sans MS', cursive">11</text>
+        </g>
+      </svg>
+      </div>
+
+      <aside style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', transition: 'all 0.4s ease' }}>
+        <section aria-labelledby="experience-heading" style={{ ...panel, transform: tilt(shuffle?.tilts[1]), transition: 'transform 0.4s ease' }}>
+          <h2 id="experience-heading" style={heading}>Experience</h2>
+          <p style={body}>Add your roles here.</p>
+        </section>
+        <section aria-labelledby="contact-heading" style={{ ...panel, transform: tilt(shuffle?.tilts[2]), transition: 'transform 0.4s ease' }}>
+          <h2 id="contact-heading" style={heading}>Contact</h2>
+          <p style={body}>Add your email and links here.</p>
+        </section>
+      </aside>
+    </main>
+  )
+}

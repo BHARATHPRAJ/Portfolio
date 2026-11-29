@@ -1,0 +1,90 @@
+.right-arm {
+  pointer-events: all;
+}
+
+.arm-stretch,
+.arm-hand {
+  transform-box: view-box;
+}
+
+.arm-stretch {
+  transform-origin: 200px 168px;
+}
+
+.arm-hand {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.right-arm:hover .arm-stretch {
+  transform: rotate(-35deg) scale(1.25, 1) rotate(35deg);
+}
+
+.right-arm:hover .arm-hand {
+  transform: translate(20.5px, -12px);
+}
+
+.reach-arm,
+.reach-arm-left {
+  animation: say-hi 1.8s ease-in-out 1;
+}
+
+.reach-arm-left {
+  animation-name: say-hi-left;
+}
+
+@keyframes say-hi {
+  0%, 100% { transform: rotate(111deg); }
+  20%, 50%, 80% { transform: rotate(0deg); }
+  35%, 65% { transform: rotate(30deg); }
+}
+
+@keyframes say-hi-left {
+  0%, 100% { transform: rotate(0deg); }
+  20%, 50%, 80% { transform: rotate(35deg); }
+  35%, 65% { transform: rotate(20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reach-arm,
+  .reach-arm-left {
+    animation: none;
+  }
+}
+
+.site-header {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+}
+
+.site-toggles {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  display: flex;
+  gap: 8px;
+}
+
+.hello-bubble {
+  position: absolute;
+  top: -10px;
+  left: 60%;
+}
+
+@media (max-width: 600px) {
+  .site-header {
+    top: 64px;
+  }
+
+  .site-toggles {
+    top: 16px;
+    right: 16px;
+  }
+
+  .hello-bubble {
+    left: auto;
+    right: 0;
+  }
+}
