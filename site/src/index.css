@@ -22,6 +22,13 @@ body {
   color: var(--ink);
 }
 
+section[tabindex]:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
 .right-arm {
   pointer-events: all;
 }
@@ -38,6 +45,18 @@ body {
 .arm-hand {
   cursor: pointer;
   pointer-events: all;
+}
+
+.arm-hand:focus-visible {
+  outline: none;
+}
+
+.arm-hand:focus-visible circle {
+  stroke-width: 4;
+}
+
+.side-col {
+  width: min(260px, 100%);
 }
 
 .right-arm:hover .arm-stretch {
@@ -110,5 +129,15 @@ body {
   .hello-bubble {
     left: auto;
     right: 0;
+  }
+
+  .figure-col {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .side-col {
+    width: min(100%, 420px);
+    margin: 0 auto;
   }
 }

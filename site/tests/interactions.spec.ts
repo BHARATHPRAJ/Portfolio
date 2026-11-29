@@ -1,0 +1,70 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const panel = (page: Page, name: string) => page.getByRole('region', { name })
+const dialog = (page: Page) => page.getByRole('dialog')
+
+test.describe('touch layout (390x844)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('tapping a panel opens it in a dialog', async ({ page }) => {
+    await page.goto('/')
+    await panel(page, 'Skills').tap()
+    await expect(dialog(page)).toBeVisible()
+    await expect(dialog(page)).toContainText('Python')
+  })
+
+  test('page behind the dialog is inert and focus stays inside it', async ({ page }) => {
+    await page.goto('/')
+    await panel(page, 'About').tap()
+    await expect(page.locator('main')).toHaveAttribute('inert', '')
+    const focusInDialog = await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))
+    expect(focusInDialog).toBe(true)
+  })
+
+  test('Escape closes the dialog and returns focus to the panel', async ({ page }) => {
+    await page.goto('/')
+    const opener = panel(page, 'Projects')
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.locator('main')).not.toHaveAttribute('inert', '')
+    await expect(opener).toBeFocused()
+  })
+
+  test('layout has no horizontal overflow and the figure comes before the side panels', async ({ page }) => {
+    await page.goto('/')
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow).toBe(false)
+    const figureY = await page.locator('.figure-col').evaluate(el => el.getBoundingClientRect().y)
+    const sideY = await page.locator('aside').evaluate(el => el.getBoundingClientRect().y)
+    expect(figureY).toBeLessThan(sideY)
+  })
+})
+
+test.describe('desktop (1280x800)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('double-clicking a panel opens it', async ({ page }) => {
+    await page.goto('/')
+    await panel(page, 'Experience').dblclick()
+    await expect(dialog(page)).toBeVisible()
+  })
+
+  test('clicking the backdrop closes the dialog', async ({ page }) => {
+    await page.goto('/')
+    await panel(page, 'Contact').dblclick()
+    await expect(dialog(page)).toBeVisible()
+    await page.mouse.click(5, 400)
+    await expect(dialog(page)).toHaveCount(0)
+  })
+
+  test('right hand opens About from the keyboard', async ({ page }) => {
+    await page.goto('/')
+    const hand = page.getByRole('button', { name: 'Open About' })
+    await hand.focus()
+    await page.keyboard.press('Space')
+    await expect(dialog(page)).toContainText('About')
+  })
+})

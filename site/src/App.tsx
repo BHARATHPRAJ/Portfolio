@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { content } from './content'
 
 const ARM_ANGLE = -30
 const RIGHT_ARM_LEN = 95
 const LEFT_ARM_LEN = 113
 const MAX_STRETCH = 3
-const ARM_TRANSITION = 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)'
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const ARM_TRANSITION = prefersReducedMotion ? 'none' : 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)'
 const BODY_CENTER_X = 150
 const RIGHT_REST_DEG = 111
 const LEFT_REST_DIR = 90
@@ -53,15 +54,13 @@ const contactLink = (href: string, label: string, icon: string, extra?: { downlo
   </a>
 )
 
-const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', filter: 'url(#pencil-wobble)', boxSizing: 'border-box' as const }
+const panel = { width: 'min(260px, 100%)', padding: 20, border: '2px solid var(--ink)', borderRadius: 8, background: 'var(--paper)', boxSizing: 'border-box' as const }
 const heading = { margin: '0 0 8px', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.4rem', color: 'var(--ink)' }
 const body = { margin: 0, fontFamily: 'Arial, sans-serif', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--ink)' }
 
 const tilt = (deg?: number) => (deg === undefined ? 'none' : `rotate(${deg}deg)`)
 
 const buttonStyle = { padding: '6px 14px', fontFamily: 'Arial, sans-serif', fontSize: '0.9rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: 6, cursor: 'pointer' }
-
-const NON_ENGAGE_TARGETS = 'button, .arm-hand, .panel-overlay'
 
 const nameLetters = ['B', 'h', 'a', 'r', 'a', 't', 'h', ' ', 'P', '.']
 
@@ -73,6 +72,22 @@ type Shuffle = {
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min)
+
+const readStorage = (key: string) => {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const writeStorage = (key: string, value: string) => {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // storage can be blocked (private mode, policies); the theme still applies for this visit
+  }
+}
 
 const shuffleLayout = (): Shuffle => ({
   rowReverse: Math.random() < 0.5,
@@ -132,15 +147,32 @@ export default function App() {
   const [pointer, setPointer] = useState<Point | null>(null)
   const [openPanel, setOpenPanel] = useState<PanelId | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  // a touch tap is followed by a click that would hit the new backdrop; swallow that one click
+  const swallowBackdropClickRef = useRef(false)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  // return focus to whatever opened the popup, and move focus into the popup when it opens
+  useEffect(() => {
+    if (openPanel === null) openerRef.current?.focus({ preventScroll: true })
+    else closeButtonRef.current?.focus({ preventScroll: true })
+  }, [openPanel])
+  const openPanelFrom = (id: PanelId, fromTouch = false) => {
+    openerRef.current = document.activeElement as HTMLElement | null
+    if (fromTouch) {
+      swallowBackdropClickRef.current = true
+      window.setTimeout(() => { swallowBackdropClickRef.current = false }, 500)
+    }
+    setOpenPanel(id)
+  }
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = window.localStorage.getItem('theme')
+    const saved = readStorage('theme')
     if (saved === 'light' || saved === 'dark') return saved
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    window.localStorage.setItem('theme', theme)
+    writeStorage('theme', theme)
   }, [theme])
 
   useEffect(() => {
@@ -154,22 +186,19 @@ export default function App() {
     return () => window.clearInterval(id)
   }, [])
 
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if ((e.target as Element).closest(NON_ENGAGE_TARGETS)) return
-      // the second click of a double-click opens a panel and should not move the arms
-      if (e.detail > 1) return
-      const svg = svgRef.current
-      if (!svg) return
-      const r = svg.getBoundingClientRect()
-      const bodyX = r.left + ((BODY_CENTER_X - VIEW_X) * r.width) / VIEW_W
-      setWaving(false)
-      if (e.clientX < bodyX) setLeftOn(v => !v)
-      else setRightOn(v => !v)
-    }
-    window.addEventListener('click', onClick)
-    return () => window.removeEventListener('click', onClick)
-  }, [])
+  // clicks on the figure toggle the arm on that side; the hand has its own handler
+  const onFigureClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    // the second click of a double-click should not move the arms
+    if (e.detail > 1) return
+    if ((e.target as Element).closest('.arm-hand')) return
+    const svg = svgRef.current
+    if (!svg) return
+    const r = svg.getBoundingClientRect()
+    const bodyX = r.left + ((BODY_CENTER_X - VIEW_X) * r.width) / VIEW_W
+    setWaving(false)
+    if (e.clientX < bodyX) setLeftOn(v => !v)
+    else setRightOn(v => !v)
+  }
 
   useEffect(() => {
     if (!openPanel) return
@@ -180,17 +209,39 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [openPanel])
 
+  // the pointer only matters while an arm is engaged; moves are throttled to one update per frame
+  const engaged = leftOn || rightOn
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    let frame = 0
+    let latest: Point | null = null
+    const track = (e: PointerEvent, throttle: boolean) => {
       const svg = svgRef.current
       if (!svg) return
       const r = svg.getBoundingClientRect()
       const scale = r.width / VIEW_W
-      setPointer({ x: (e.clientX - r.left) / scale + VIEW_X, y: (e.clientY - r.top) / scale + VIEW_Y })
+      const next = { x: (e.clientX - r.left) / scale + VIEW_X, y: (e.clientY - r.top) / scale + VIEW_Y }
+      if (!throttle) {
+        setPointer(next)
+        return
+      }
+      latest = next
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          if (latest) setPointer(latest)
+        })
+      }
     }
-    window.addEventListener('mousemove', onMove)
-    return () => window.removeEventListener('mousemove', onMove)
-  }, [])
+    const onDown = (e: PointerEvent) => track(e, false)
+    const onMove = (e: PointerEvent) => track(e, true)
+    window.addEventListener('pointerdown', onDown)
+    if (engaged) window.addEventListener('pointermove', onMove)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [engaged])
 
   const leftPose = leftOn && pointer ? aimAt(pointer, { x: 100, y: 168 }, LEFT_REST_DIR, LEFT_ARM_LEN) : LEFT_REST
   const rightPose = rightOn && pointer ? aimAt(pointer, { x: 200, y: 168 }, ARM_ANGLE, RIGHT_ARM_LEN) : RIGHT_REST
@@ -220,7 +271,7 @@ export default function App() {
             <>
               <ul style={chipList}>{allSkills.slice(0, SKILL_PREVIEW_COUNT).map(skillChip)}</ul>
               <p style={{ ...body, fontSize: '0.8rem', margin: '8px 0 0' }}>
-                {allSkills.length} skills. Double-click for the full list.
+                {allSkills.length} skills. Open the panel for the full list.
               </p>
             </>
           )
@@ -257,7 +308,11 @@ export default function App() {
     return (
       <section
         aria-labelledby={headingId}
-        onDoubleClick={() => setOpenPanel(id)}
+        tabIndex={expanded ? undefined : 0}
+        title={expanded ? undefined : 'Tap, double-click, or press Enter to open'}
+        onDoubleClick={() => openPanelFrom(id)}
+        onPointerUp={expanded ? undefined : e => { if (e.pointerType === 'touch') openPanelFrom(id, true) }}
+        onKeyDown={expanded ? undefined : e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanelFrom(id) } }}
         style={{
           ...panel,
           width: expanded ? 'min(680px, 100%)' : panel.width,
@@ -271,14 +326,15 @@ export default function App() {
       >
         <h2 id={headingId} style={expanded ? { ...heading, fontSize: '1.8rem' } : heading}>{panelTitles[id]}</h2>
         {panelBody(id, expanded)}
-        {expanded && <button type="button" onClick={() => setOpenPanel(null)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
+        {expanded && <button ref={closeButtonRef} type="button" onClick={() => setOpenPanel(null)} style={{ ...buttonStyle, marginTop: 16 }}>Close</button>}
       </section>
     )
   }
 
   return (
-    <main style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
-      <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: 'var(--ink)', filter: 'url(#pencil-wobble)' }}>
+    <>
+    <main inert={openPanel !== null} style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: shuffle?.rowReverse ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'center', gap: 24, padding: '120px 16px 24px', boxSizing: 'border-box', background: 'var(--bg)' }}>
+      <header className="site-header" aria-label="Bharath P." style={{ textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontWeight: 700, fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', letterSpacing: 4, color: 'var(--ink)' }}>
         {nameLetters.map((ch, i) => {
           const o = shuffle?.offsets[i]
           return (
@@ -294,26 +350,15 @@ export default function App() {
         <button type="button" onClick={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))} style={buttonStyle}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </div>
 
-      {openPanel && (
-        <div
-          className="panel-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={`${openPanel}-popup-heading`}
-          onClick={e => { if (e.target === e.currentTarget) setOpenPanel(null) }}
-          style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--overlay)' }}
-        >
-          {renderPanel(openPanel, true)}
-        </div>
-      )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, width: panel.width }}>
+      {/* popup is outside <main> so the page behind it can be made inert */}
+      <div className="side-col" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         {renderPanel('about', false)}
         {renderPanel('contact', false)}
         {renderPanel('projects', false)}
       </div>
 
-      <div style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
-        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%', filter: 'url(#pencil-wobble)' }}>
+      <div className="figure-col" onClick={onFigureClick} style={{ position: 'relative', flex: '0 1 560px', maxWidth: '100%' }}>
+        <div role="status" aria-live="polite" className="hello-bubble" style={{ minWidth: 130, padding: '12px 18px', textAlign: 'center', fontFamily: "'Segoe Print', 'Comic Sans MS', cursive", fontSize: '1.3rem', color: 'var(--ink)', background: 'var(--paper)', border: '2px solid var(--ink)', borderRadius: '50% / 60%' }}>
           {greetings[hello]}
         </div>
       <svg ref={svgRef} viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`} role="img" aria-label="Pencil sketch of the upper body to the stomach of 11 BHARATH" style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible', stroke: 'var(--ink)', fill: 'var(--ink)' }}>
@@ -382,11 +427,15 @@ export default function App() {
             </g>
             <g
               className="arm-hand"
+              role="button"
+              tabIndex={0}
+              aria-label="Open About"
               style={{
                 transform: rightOn ? `translate(${(rightPose.stretch - 1) * 82}px, ${(rightPose.stretch - 1) * -48}px)` : undefined,
                 transition: ARM_TRANSITION,
               }}
-              onClick={() => setOpenPanel('about')}
+              onClick={() => { if (!rightOn) openPanelFrom('about') }}
+              onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !rightOn) { e.preventDefault(); openPanelFrom('about') } }}
             >
               <circle cx="282" cy="120" r="14" {...pencil} />
             </g>
@@ -416,10 +465,33 @@ export default function App() {
       </svg>
       </div>
 
-      <aside style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', width: panel.width, transition: 'all 0.4s ease' }}>
+      <aside className="side-col" style={{ display: 'flex', flexDirection: shuffle?.asideReverse ? 'column-reverse' : 'column', gap: 24, alignSelf: 'center', transition: 'all 0.4s ease' }}>
         {renderPanel('experience', false)}
         {renderPanel('skills', false)}
       </aside>
+
+      <footer style={{ width: '100%', textAlign: 'center', color: 'var(--muted)', fontSize: '0.9rem', padding: '8px 0 0' }}>
+        Tap or double-click a panel to open it. Tab and Enter also work. Press Escape to close.
+        <br />
+        Owned by Bharath P.
+      </footer>
     </main>
+      {openPanel && (
+        <div
+          className="panel-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${openPanel}-popup-heading`}
+          tabIndex={-1}
+          onClick={e => {
+            if (swallowBackdropClickRef.current) { swallowBackdropClickRef.current = false; return }
+            if (e.target === e.currentTarget) setOpenPanel(null)
+          }}
+          style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--overlay)', outline: 'none' }}
+        >
+          {renderPanel(openPanel, true)}
+        </div>
+      )}
+    </>
   )
 }
